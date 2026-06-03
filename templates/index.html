@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ app_name }}</title>
+    <script>
+        window.tailwind = window.tailwind || {};
+        window.tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        ink: "#1d2433",
+                        dune: "#f5efe3",
+                        paper: "#fffaf3",
+                        ember: "#b96d23",
+                        fern: "#26656b",
+                        sand: "#dbc3a1",
+                        line: "#dfd3c2"
+                    },
+                    fontFamily: {
+                        display: ['"Segoe UI Variable Display"', '"PingFang SC"', '"Microsoft YaHei"', "sans-serif"],
+                        sans: ['"Segoe UI Variable Text"', '"PingFang SC"', '"Microsoft YaHei"', "sans-serif"],
+                        mono: ['"JetBrains Mono"', '"Cascadia Code"', "monospace"]
+                    },
+                    boxShadow: {
+                        floating: "0 22px 60px rgba(29, 36, 51, 0.10)"
+                    }
+                }
+            }
+        };
+    </script>
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            color-scheme: light;
+        }
+
+        body {
+            background:
+                radial-gradient(circle at top left, rgba(185, 109, 35, 0.20), transparent 32%),
+                radial-gradient(circle at top right, rgba(38, 101, 107, 0.14), transparent 28%),
+                linear-gradient(180deg, #fbf6ed 0%, #f4ecdf 100%);
+        }
+
+        .grain-panel {
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.82)),
+                radial-gradient(circle at 1px 1px, rgba(29, 36, 51, 0.03) 1px, transparent 0);
+            background-size: auto, 14px 14px;
+        }
+
+        .markdown-body pre,
+        .print-markdown pre {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .markdown-body code,
+        .print-markdown code {
+            word-break: break-word;
+        }
+
+        #editorDrawer[data-open="false"] {
+            transform: translateX(100%);
+        }
+
+        @media (min-width: 1024px) {
+            #editorDrawer[data-open="false"] {
+                transform: none !important;
+            }
+        }
+
+        @media print {
+            @page {
+                size: A4;
+                margin: 12mm;
+            }
+
+            body {
+                background: #ffffff !important;
+            }
+
+            #appShell {
+                display: none !important;
+            }
+
+            #printContainer {
+                display: block !important;
+            }
+
+            .print-card {
+                break-inside: avoid-page;
+                page-break-inside: avoid;
+                border-bottom: 1px solid #d6d3d1;
+                margin-bottom: 7mm;
+                padding-bottom: 7mm;
+            }
+
+            .print-card:last-child {
+                border-bottom: none;
+                margin-bottom: 0;
+                padding-bottom: 0;
+            }
+
+            .print-markdown {
+                font-size: 11pt;
+                line-height: 1.7;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen font-sans text-ink">
+    <div id="appShell" class="min-h-screen">
+        <div class="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
+            <header class="grain-panel mb-6 overflow-hidden rounded-[2rem] border border-white/60 p-6 shadow-floating backdrop-blur">
+                <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+                    <div class="max-w-3xl">
+                        <p class="mb-3 inline-flex items-center rounded-full border border-ember/20 bg-ember/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.28em] text-ember">
+                            Local Interview Drill Deck
+                        </p>
+                        <h1 class="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+                            面试题库管理与背诵
+                        </h1>
+                        <p class="mt-3 max-w-2xl text-sm leading-7 text-slate-600 sm:text-base">
+                            录入题目、按标签筛选、折叠答案自测，再一键生成适合 A4 导出的纯净打印稿。
+                        </p>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <div class="rounded-2xl border border-line/80 bg-white/80 px-4 py-3">
+                            <p class="text-xs uppercase tracking-[0.22em] text-slate-500">题目总数</p>
+                            <p id="questionCount" class="mt-2 text-2xl font-semibold text-ink">0</p>
+                        </div>
+                        <div class="rounded-2xl border border-line/80 bg-white/80 px-4 py-3">
+                            <p class="text-xs uppercase tracking-[0.22em] text-slate-500">当前显示</p>
+                            <p id="visibleCount" class="mt-2 text-2xl font-semibold text-ink">0</p>
+                        </div>
+                        <div class="rounded-2xl border border-line/80 bg-white/80 px-4 py-3">
+                            <p class="text-xs uppercase tracking-[0.22em] text-slate-500">已选标签</p>
+                            <p id="selectedCount" class="mt-2 text-2xl font-semibold text-ink">0</p>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <div class="grid gap-6 lg:grid-cols-[18rem,minmax(0,1fr),28rem]">
+                <aside class="lg:sticky lg:top-6 lg:self-start">
+                    <div class="grain-panel rounded-[2rem] border border-white/70 p-5 shadow-floating">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <h2 class="font-display text-xl font-semibold text-ink">标签筛选</h2>
+                                <p class="mt-1 text-sm text-slate-600">支持公司标签与技术分类混合筛选，规则为全部 OR。</p>
+                            </div>
+                            <button
+                                id="toggleFiltersButton"
+                                type="button"
+                                class="inline-flex h-10 items-center rounded-full border border-line bg-white px-4 text-sm font-medium text-slate-700 lg:hidden"
+                            >
+                                展开
+                            </button>
+                        </div>
+                        <div id="filtersPanel" class="mt-5 hidden space-y-6 lg:block">
+                            <section>
+                                <div class="mb-3 flex items-center justify-between">
+                                    <h3 class="text-sm font-semibold uppercase tracking-[0.2em] text-slate-500">公司标签</h3>
+                                    <span id="companyFilterHint" class="text-xs text-slate-400">0 个</span>
+                                </div>
+                                <div id="companyFilterList" class="flex flex-wrap gap-2"></div>
+                            </section>
+                            <section>
+                                <div class="mb-3 flex items-center justify-between">
+                                    <h3 class="text-sm font-semibold uppercase tracking-[0.2em] text-slate-500">技术分类</h3>
+                                    <span id="techFilterHint" class="text-xs text-slate-400">0 个</span>
+                                </div>
+                                <div id="techFilterList" class="flex flex-wrap gap-2"></div>
+                            </section>
+                            <button
+                                id="clearFiltersButton"
+                                type="button"
+                                class="w-full rounded-2xl border border-line bg-white px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-ember/40 hover:text-ember"
+                            >
+                                清空筛选
+                            </button>
+                        </div>
+                    </div>
+                </aside>
+
+                <section class="space-y-4">
+                    <div class="grain-panel rounded-[2rem] border border-white/70 p-4 shadow-floating sm:p-5">
+                        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <h2 class="font-display text-2xl font-semibold text-ink">题目列表</h2>
+                                <p id="filterSummary" class="mt-1 text-sm text-slate-600">正在加载题库…</p>
+                            </div>
+                            <div class="flex flex-wrap gap-3">
+                                <button
+                                    id="printButton"
+                                    type="button"
+                                    class="rounded-full border border-line bg-white px-5 py-3 text-sm font-medium text-slate-700 transition hover:border-fern/40 hover:text-fern"
+                                >
+                                    打印 / 导出 A4
+                                </button>
+                                <button
+                                    id="newQuestionButton"
+                                    type="button"
+                                    class="rounded-full bg-ink px-5 py-3 text-sm font-medium text-white transition hover:bg-slate-800"
+                                >
+                                    新增题目
+                                </button>
+                            </div>
+                        </div>
+                        <div id="statusMessage" class="mt-4 hidden rounded-2xl border px-4 py-3 text-sm"></div>
+                    </div>
+
+                    <div id="questionList" class="space-y-4"></div>
+                </section>
+
+                <div
+                    id="drawerBackdrop"
+                    class="fixed inset-0 z-30 hidden bg-slate-950/40 lg:hidden"
+                    aria-hidden="true"
+                ></div>
+                <aside
+                    id="editorDrawer"
+                    data-open="false"
+                    class="fixed inset-y-0 right-0 z-40 flex w-full max-w-xl flex-col border-l border-line bg-paper shadow-2xl shadow-slate-900/20 transition-transform duration-300 lg:sticky lg:top-6 lg:z-auto lg:h-[calc(100vh-3rem)] lg:max-w-none lg:self-start lg:overflow-hidden lg:rounded-[2rem] lg:border lg:shadow-floating"
+                >
+                    <div class="flex items-center justify-between border-b border-line px-5 py-4 sm:px-6">
+                        <div>
+                            <p class="text-xs uppercase tracking-[0.25em] text-slate-500">Editor Panel</p>
+                            <h2 id="editorHeading" class="mt-1 font-display text-2xl font-semibold text-ink">新增题目</h2>
+                        </div>
+                        <button
+                            id="closeDrawerButton"
+                            type="button"
+                            class="inline-flex h-11 items-center rounded-full border border-line bg-white px-4 text-sm font-medium text-slate-700 lg:hidden"
+                        >
+                            关闭
+                        </button>
+                    </div>
+
+                    <form id="questionForm" class="flex min-h-0 flex-1 flex-col" autocomplete="off">
+                        <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+                            <label class="block">
+                                <span class="mb-2 block text-sm font-medium text-slate-700">题目</span>
+                                <input
+                                    id="titleInput"
+                                    name="title"
+                                    type="text"
+                                    required
+                                    maxlength="500"
+                                    placeholder="例如：C++ 中虚函数表的作用是什么？"
+                                    class="w-full rounded-2xl border border-line bg-white px-4 py-3 text-sm text-ink outline-none transition focus:border-ember focus:ring-2 focus:ring-ember/20"
+                                >
+                            </label>
+
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <label class="relative block">
+                                    <span class="mb-2 block text-sm font-medium text-slate-700">公司标签</span>
+                                    <input
+                                        id="companyTagsInput"
+                                        type="text"
+                                        placeholder="大疆, 华为"
+                                        class="w-full rounded-2xl border border-line bg-white px-4 py-3 text-sm text-ink outline-none transition focus:border-ember focus:ring-2 focus:ring-ember/20"
+                                    >
+                                    <div
+                                        id="companySuggestions"
+                                        class="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-10 hidden rounded-2xl border border-line bg-white p-2 shadow-lg"
+                                    ></div>
+                                </label>
+
+                                <label class="relative block">
+                                    <span class="mb-2 block text-sm font-medium text-slate-700">技术分类</span>
+                                    <input
+                                        id="techTagsInput"
+                                        type="text"
+                                        placeholder="C/C++, Linux 驱动"
+                                        class="w-full rounded-2xl border border-line bg-white px-4 py-3 text-sm text-ink outline-none transition focus:border-ember focus:ring-2 focus:ring-ember/20"
+                                    >
+                                    <div
+                                        id="techSuggestions"
+                                        class="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-10 hidden rounded-2xl border border-line bg-white p-2 shadow-lg"
+                                    ></div>
+                                </label>
+                            </div>
+
+                            <label class="block">
+                                <span class="mb-2 block text-sm font-medium text-slate-700">Markdown 答案</span>
+                                <textarea
+                                    id="answerInput"
+                                    rows="12"
+                                    placeholder="支持列表、引用、代码块和表格。"
+                                    class="min-h-[280px] w-full rounded-[1.5rem] border border-line bg-white px-4 py-3 font-mono text-sm leading-7 text-ink outline-none transition focus:border-ember focus:ring-2 focus:ring-ember/20"
+                                ></textarea>
+                            </label>
+
+                            <section class="rounded-[1.75rem] border border-line bg-white/90 p-4">
+                                <div class="mb-3 flex items-center justify-between">
+                                    <h3 class="text-sm font-semibold uppercase tracking-[0.2em] text-slate-500">实时预览</h3>
+                                    <span class="text-xs text-slate-400">Marked.js</span>
+                                </div>
+                                <div
+                                    id="preview"
+                                    class="markdown-body prose prose-stone max-w-none prose-headings:font-display prose-pre:bg-slate-900 prose-pre:text-slate-50 prose-code:before:content-none prose-code:after:content-none"
+                                ></div>
+                            </section>
+                        </div>
+
+                        <div class="border-t border-line bg-paper/95 px-5 py-4 sm:px-6">
+                            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div class="flex flex-wrap gap-3">
+                                    <button
+                                        id="resetFormButton"
+                                        type="button"
+                                        class="rounded-full border border-line bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-fern/40 hover:text-fern"
+                                    >
+                                        清空表单
+                                    </button>
+                                    <button
+                                        id="deleteQuestionButton"
+                                        type="button"
+                                        class="hidden rounded-full border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700 transition hover:border-rose-300 hover:bg-rose-100"
+                                    >
+                                        删除题目
+                                    </button>
+                                </div>
+                                <button
+                                    id="saveQuestionButton"
+                                    type="submit"
+                                    class="rounded-full bg-ember px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#9e5c1f]"
+                                >
+                                    保存题目
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </aside>
+            </div>
+        </div>
+    </div>
+
+    <div id="printContainer" class="mx-auto hidden max-w-[794px] bg-white px-4 py-6 text-black"></div>
+
+    <script>
+        window.APP_CONFIG = {
+            appName: "{{ app_name }}"
+        };
+    </script>
+    <script src="{{ url_for('static', path='/app.js') }}" defer></script>
+</body>
+</html>
